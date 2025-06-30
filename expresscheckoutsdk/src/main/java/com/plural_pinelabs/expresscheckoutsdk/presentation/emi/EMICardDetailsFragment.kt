@@ -720,14 +720,6 @@ class EMICardDetailsFragment : Fragment() {
         return processPaymentRequest
     }
 
-
-    private fun callNativeRequestOTP() {
-        val paymentId = ExpressSDKObject.getProcessPaymentResponse()?.payment_id ?: ""
-        val otpRequest = OTPRequest(payment_id = paymentId)
-        viewModel.generateOTP(ExpressSDKObject.getToken(), otpRequest)
-    }
-
-
     private fun mapBanKLogo() {
         bankLogoMap = Utils.getBankLogoHashMap()
         bankNameKeyList = Utils.getListOfBanKTitle()
