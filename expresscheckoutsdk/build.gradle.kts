@@ -17,6 +17,26 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
+        buildConfigField(
+            "String",
+            "LAST9_BASE_URL",
+            "\"https://otlp.last9.io\""
+        )
+        buildConfigField(
+            "String",
+            "LAST9_ORIGIN",
+            "\"android_sdk\""
+        )
+        buildConfigField(
+            "String",
+            "LAST9_FLOW_NAME",
+            "\"express-checkout\""
+        )
+        buildConfigField(
+            "String",
+            "LAST9_CLIENT_TOKEN",
+            "\"YOUR_LAST9_TOKEN_HERE\""
+        )
 
         buildConfigField(
             "String",
