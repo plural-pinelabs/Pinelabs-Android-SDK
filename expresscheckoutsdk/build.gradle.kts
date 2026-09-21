@@ -17,27 +17,7 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
-        buildConfigField(
-            "String",
-            "LAST9_BASE_URL",
-            "\"https://otlp.last9.io\""
-        )
-        buildConfigField(
-            "String",
-            "LAST9_ORIGIN",
-            "\"android_sdk\""
-        )
-        buildConfigField(
-            "String",
-            "LAST9_FLOW_NAME",
-            "\"express-checkout\""
-        )
-        buildConfigField(
-            "String",
-            "LAST9_CLIENT_TOKEN",
-            "\"YOUR_LAST9_TOKEN_HERE\""
-        )
-
+        buildConfigField("String", "SDK_VERSION", "\"1.5.2\"")
         buildConfigField(
             "String",
             "SHA256_UAT",
@@ -59,6 +39,12 @@ android {
             "SHA256_PROD_BACKUP",
             // Previous intermediate SPKI pin: Amazon RSA 2048 M01.
             "\"DxH4tt40L+eduF6szpY6TONlxhZhBd+pJ9wbHlQ2fuw=\""
+        )
+        buildConfigField(
+            "String",
+            "SHA256_PROD_CERT_BACKUP",
+            // Leaf SPKI pin supplied for the next api.pluralpay.in certificate.
+            "\"nziIXeybUaaAh3+DVEraUVCgTNb94okPwUDBtSxBEFA=\""
         )
         buildConfigField(
             "boolean",
@@ -106,8 +92,8 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
 
 
-    // Fragment (BASE runtime — CRITICAL)
-    implementation("androidx.fragment:fragment:1.3.6")
+    // Keep Fragment and Navigation on mutually compatible AndroidX versions.
+    implementation(libs.fragment.ktx)
 
     // -------------------------------------------------
     // Lifecycle (KTX REQUIRED for your code)
@@ -116,10 +102,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2")
 
     // -------------------------------------------------
-    // Navigation (SAFE versions)
+    // Navigation
     // -------------------------------------------------
-    implementation("androidx.navigation:navigation-fragment-ktx:2.3.5")
-    implementation("androidx.navigation:navigation-ui-ktx:2.3.5")
+    implementation(libs.androidx.navigation.fragment.ktx)
+    implementation(libs.androidx.navigation.ui.ktx)
 
     // -------------------------------------------------
     // Networking / UI
@@ -131,7 +117,6 @@ dependencies {
     implementation("com.facebook.shimmer:shimmer:0.5.0")
     implementation("io.coil-kt:coil:2.4.0")
     implementation("io.coil-kt:coil-svg:2.4.0")
-    implementation("io.last9:rum-android:1.1.7")
 
     // -------------------------------------------------
     // Coroutines
@@ -158,8 +143,8 @@ publishing {
     publications {
         create<MavenPublication>("release") {
             groupId = "com.github.plural-pinelabs"
-            artifactId = "express-checkout-sdk"
-            version = "1.2.0"
+            artifactId = "Pinelabs-Android-SDK"
+            version = "1.5.2"
 
             afterEvaluate {
                 from(components["release"])
