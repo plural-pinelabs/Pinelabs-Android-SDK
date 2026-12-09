@@ -6,6 +6,7 @@ import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.util.Log
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
@@ -73,13 +74,10 @@ import com.plural_pinelabs.expresscheckoutsdk.common.Utils.showProcessPaymentDia
 import com.plural_pinelabs.expresscheckoutsdk.common.safeNavigate
 import com.plural_pinelabs.expresscheckoutsdk.data.model.Address
 import com.plural_pinelabs.expresscheckoutsdk.data.model.BrandWalletBalance
-import com.plural_pinelabs.expresscheckoutsdk.data.model.CardTokenData
-import com.plural_pinelabs.expresscheckoutsdk.data.model.CardMetaData
 import com.plural_pinelabs.expresscheckoutsdk.data.model.CreateWalletAddress
 import com.plural_pinelabs.expresscheckoutsdk.data.model.CreateWalletCustomer
 import com.plural_pinelabs.expresscheckoutsdk.data.model.CreateWalletRequest
 import com.plural_pinelabs.expresscheckoutsdk.data.model.CreateWalletResponse
-import com.plural_pinelabs.expresscheckoutsdk.data.model.CustomerData
 import com.plural_pinelabs.expresscheckoutsdk.data.model.CustomerInfo
 import com.plural_pinelabs.expresscheckoutsdk.data.model.EMIPaymentModeData
 import com.plural_pinelabs.expresscheckoutsdk.data.model.Extra
@@ -103,8 +101,7 @@ import com.plural_pinelabs.expresscheckoutsdk.data.model.WalletValidateRequest
 import com.plural_pinelabs.expresscheckoutsdk.data.model.WalletValidateResponse
 import com.plural_pinelabs.expresscheckoutsdk.presentation.LandingActivity
 import com.plural_pinelabs.expresscheckoutsdk.presentation.card.CardFragmentViewModel
-import com.plural_pinelabs.expresscheckoutsdk.presentation.card.resolveCardPaymentAmount
-import com.plural_pinelabs.expresscheckoutsdk.presentation.card.resolveSavedCardConvenienceFee
+import com.plural_pinelabs.expresscheckoutsdk.presentation.card.createSavedCardPaymentRequest
 import com.plural_pinelabs.expresscheckoutsdk.presentation.offers.OfferSummaryDialog
 import com.plural_pinelabs.expresscheckoutsdk.presentation.utils.DividerItemDecoration
 import kotlinx.coroutines.Job
@@ -548,6 +545,7 @@ class PaymentModeFragment : Fragment() {
             )
         )
         val savedCards = ExpressSDKObject.getFetchData()?.customerInfo?.tokens
+        Log.i("ExpressSavedCard", "Rendering saved cards: customerPresent=${ExpressSDKObject.getFetchData()?.customerInfo != null}, cardCount=${savedCards?.size ?: 0}, reportedTotal=${ExpressSDKObject.getFetchData()?.customerInfo?.totalTokens}")
         if (savedCards.isNullOrEmpty()) {
             savedCardsHeading.visibility = View.GONE
             savedCardRecyclerView.visibility = View.GONE
@@ -555,18 +553,22 @@ class PaymentModeFragment : Fragment() {
         } else {
             savedCardsHeading.visibility = View.VISIBLE
             savedCardRecyclerView.visibility = View.VISIBLE
+            savedCardView.visibility = View.VISIBLE
             val adapter =
                 SavedCardRecyclerViewAdapter(requireContext(), savedCards, getSavedCardCallback())
             savedCardRecyclerView.adapter = adapter
+            savedCardView.post {
+                Log.i("ExpressSavedCard", "Saved-card section measuredHeight=${savedCardView.height}, rowCount=${adapter.itemCount}")
+            }
         }
     }
 
     private fun getSavedCardCallback(): ItemClickListener<SavedCardTokens> {
         return object : ItemClickListener<SavedCardTokens> {
             override fun onItemClick(position: Int, item: SavedCardTokens) {
-                // Handle saved card selection
+                Log.i("ExpressSavedCard", "Saved card pay selected: row=$position, cvvPresent=${!item.cvvInput.isNullOrBlank()}")
                 observeViewModel()
-                val createProcessPaymentRequest = createProcessPaymentRequest(item)
+                val createProcessPaymentRequest = createProcessPaymentRequest(item) ?: return
                 viewModel.processPayment(
                     token = ExpressSDKObject.getToken(),
                     paymentData = createProcessPaymentRequest
@@ -575,64 +577,8 @@ class PaymentModeFragment : Fragment() {
         }
     }
 
-    private fun createProcessPaymentRequest(savedCardTokens: SavedCardTokens): ProcessPaymentRequest {
-        val paymentData = ExpressSDKObject.getFetchData()?.paymentData
-        if (paymentData == null) {
-            safeNavigate(R.id.action_paymentModeFragment_to_successFragment)
-        }
-        val customerInfo = ExpressSDKObject.getFetchData()?.customerInfo
-        val baseAmount = paymentData?.originalTxnAmount?.amount ?: ExpressSDKObject.getAmount()
-        val currency = paymentData?.originalTxnAmount?.currency ?: ExpressSDKObject.getCurrency()
-        val selectedFee = resolveSavedCardConvenienceFee(
-            convenienceFees = ExpressSDKObject.getFetchData()?.convenienceFeesInfo,
-            cardNetwork = savedCardTokens.cardData.networkName,
-        )
-        val amount = resolveCardPaymentAmount(
-            baseAmount = baseAmount,
-            selectedConvenienceFee = selectedFee,
-            isPayByPoints = false,
-            redeemableAmount = 0,
-        )
-        val cardTokenData = CardTokenData(
-            token_id = savedCardTokens.tokenId,
-            cvv = savedCardTokens.cvvInput,
-            card_last_4_digits = savedCardTokens.cardData.last4Digit,
-        )
-        val customerInfoData = CustomerData(
-            emailId = customerInfo?.emailId ?: "",
-            mobileNo = customerInfo?.mobileNumber ?: customerInfo?.mobileNo ?: ""
-        )
-        val paymentMode = arrayListOf<String>()
-        paymentMode.add(Constants.CREDIT_DEBIT_ID)
-
-        val cardDataExtra = Extra(
-            payment_mode = paymentMode,
-            payment_amount = amount,
-            payment_currency = currency,
-            card_last4 = savedCardTokens.cardData.last4Digit,
-            redeemable_amount = null,
-            registered_mobile_number = null,
-            txn_mode = null,
-            device_info = null,
-            risk_validation_details = null,
-            dcc_status = null,
-            sdk_data = Utils.createSDKData(requireActivity()),
-        )
-
-        val processPaymentRequest = ProcessPaymentRequest(
-            card_token_data = cardTokenData,
-            customer_data = customerInfoData,
-            extras = cardDataExtra,
-            convenience_fee_data = selectedFee?.let(Utils::getConvenienceFeesRequest),
-            card_meta_data = selectedFee?.let { fee ->
-                CardMetaData(
-                    scheme_name = fee.networkType ?: savedCardTokens.cardData.networkName,
-                    card_type = fee.cardType ?: "CREDIT",
-                )
-            },
-        )
-        return processPaymentRequest
-    }
+    private fun createProcessPaymentRequest(savedCardTokens: SavedCardTokens): ProcessPaymentRequest? =
+        createSavedCardPaymentRequest(savedCardTokens)
 
     private fun createBrandWalletProcessPaymentRequest(): ProcessPaymentRequest {
         val customerInfo = ExpressSDKObject.getFetchData()?.customerInfo
@@ -2126,6 +2072,7 @@ class PaymentModeFragment : Fragment() {
                 viewModel.processPaymentResult.collect {
                     when (it) {
                         is BaseResult.Error -> {
+                            Log.e("ExpressSavedCard", "Saved-card process/payment failed: code=${it.errorCode}")
                             val bundle = Bundle()
                             bundle.putString(ERROR_KEY, it.errorCode)
                             bundle.putString(ERROR_MESSAGE_KEY, it.errorMessage)
@@ -2135,16 +2082,61 @@ class PaymentModeFragment : Fragment() {
                         }
 
                         is BaseResult.Loading -> {
-                            if (it.isLoading)
+                            if (it.isLoading) {
+                                Log.i("ExpressSavedCard", "Saved-card process/payment started")
                                 bottomSheetDialog = showProcessPaymentDialog(requireContext())
+                            }
                         }
 
                         is BaseResult.Success<ProcessPaymentResponse> -> {
-                            ExpressSDKObject.setProcessPaymentResponse(it.data)
+                            val response = it.data
+                            val nativeOtpFlag = ExpressSDKObject.getFetchData()?.merchantInfo?.featureFlags?.isNativeOTPEnabled == true
+                            Log.i("ExpressSavedCard", "Saved-card process/payment completed: code=${response.response_code}, redirectPresent=${!response.redirect_url.isNullOrBlank()}, paymentIdPresent=${!response.payment_id.isNullOrBlank()}, nativeEligible=${response.is_native_otp_eligible}, nativeFlag=$nativeOtpFlag")
+                            ExpressSDKObject.setProcessPaymentResponse(response)
                             bottomSheetDialog?.dismiss()
                             viewModel.resetProcessPaymentState()
-                            safeNavigate(R.id.action_paymentModeFragment_to_ACSFragment)
+                            if (response.response_code != "1") {
+                                Log.e("ExpressSavedCard", "Payment response was unsuccessful; starting inquiry")
+                                safeNavigate(R.id.action_paymentModeFragment_to_successFragment)
+                            } else if (nativeOtpFlag && response.is_native_otp_eligible == true && !response.payment_id.isNullOrBlank()) {
+                                Log.i("ExpressSavedCard", "Requesting native OTP for saved card")
+                                paymentModeViewModel.requestSavedCardOTP(ExpressSDKObject.getToken(), response.payment_id)
+                            } else if (!response.redirect_url.isNullOrBlank()) {
+                                Log.i("ExpressSavedCard", "Routing saved card to bank ACS")
+                                safeNavigate(R.id.action_paymentModeFragment_to_ACSFragment)
+                            } else {
+                                Log.e("ExpressSavedCard", "Saved-card response has no redirect; starting inquiry")
+                                safeNavigate(R.id.action_paymentModeFragment_to_successFragment)
+                            }
 
+                        }
+                    }
+                }
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                paymentModeViewModel.savedCardOtpRequestResult.collect { result ->
+                    when (result) {
+                        is BaseResult.Loading -> Unit
+                        is BaseResult.Success<OTPResponse> -> {
+                            Log.i("ExpressSavedCard", "Native OTP requested: otpIdPresent=${!result.data.next?.firstOrNull().isNullOrBlank()}")
+                            paymentModeViewModel.resetSavedCardOtpRequestState()
+                            val args = Bundle().apply {
+                                putString("resend_after", result.data.meta_data?.resend_after)
+                                putString("otp_id", result.data.next?.firstOrNull())
+                            }
+                            safeNavigate(R.id.action_paymentModeFragment_to_nativeOTPFragment, args)
+                        }
+                        is BaseResult.Error -> {
+                            Log.e("ExpressSavedCard", "Native OTP request failed: code=${result.errorCode}; trying bank ACS")
+                            paymentModeViewModel.resetSavedCardOtpRequestState()
+                            if (!ExpressSDKObject.getProcessPaymentResponse()?.redirect_url.isNullOrBlank()) {
+                                safeNavigate(R.id.action_paymentModeFragment_to_ACSFragment)
+                            } else {
+                                safeNavigate(R.id.action_paymentModeFragment_to_successFragment)
+                            }
                         }
                     }
                 }
@@ -2638,13 +2630,16 @@ class PaymentModeFragment : Fragment() {
                         4
                     )
                 }
-            if (!isSavedCardsAvailable.isNullOrEmpty()) {
+            val recommendedCard = isSavedCardsAvailable?.firstOrNull()?.takeIf {
+                !it.cardData.cvvRequired && !it.cardData.international
+            }
+            if (recommendedCard != null) {
                 //show saved card view
                 recommendedSavedCardParentLayout.visibility = View.VISIBLE
                 recommendedSavedCardText.text =
-                    isSavedCardsAvailable.firstOrNull()?.cardData?.issuerName
+                    recommendedCard.cardData.issuerName
                 recommendedSavedCardLast4.text =
-                    isSavedCardsAvailable.firstOrNull()?.cardData?.last4Digit
+                    recommendedCard.cardData.last4Digit
                 recommendedSavedCardCheckBox.setOnCheckedChangeListener { buttonView, isChecked ->
                     recommendedSavedCardParentLayout.background = AppCompatResources.getDrawable(
                         requireContext(),
@@ -2659,8 +2654,10 @@ class PaymentModeFragment : Fragment() {
                     actionBtn.setOnClickListener {
                         // process payment with saved card
                         observeViewModel()
+                        recommendedCard.cvvInput = null
                         val createProcessPaymentRequest =
-                            createProcessPaymentRequest(isSavedCardsAvailable.first())
+                            createProcessPaymentRequest(recommendedCard) ?: return@setOnClickListener
+                        Log.i("ExpressSavedCard", "Recommended saved card pay selected")
                         viewModel.processPayment(
                             token = ExpressSDKObject.getToken(),
                             paymentData = createProcessPaymentRequest

@@ -327,6 +327,15 @@
         <action
             android:id="@+id/action_retryFragment_to_netBankingFragment"
             app:destination="@id/netBankingFragment" />
+        <action
+            android:id="@+id/action_retryFragment_to_ACSFragment"
+            app:destination="@id/ACSFragment" />
+        <action
+            android:id="@+id/action_retryFragment_to_nativeOTPFragment"
+            app:destination="@id/nativeOTPFragment" />
+        <action
+            android:id="@+id/action_retryFragment_to_successFragment"
+            app:destination="@id/successFragment" />
     </fragment>
     <action
         android:id="@+id/action_global_retryFragment"

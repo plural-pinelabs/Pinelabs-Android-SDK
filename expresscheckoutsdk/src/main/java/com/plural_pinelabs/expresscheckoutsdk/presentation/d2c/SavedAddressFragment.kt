@@ -1,6 +1,7 @@
 package com.plural_pinelabs.expresscheckoutsdk.presentation.d2c
 
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -129,8 +130,9 @@ class SavedAddressFragment : Fragment() {
                         }
 
                         is BaseResult.Success<AddressResponse?> -> {
-                            ExpressSDKObject.getFetchData()?.customerInfo =
-                                it.data?.data?.customerInfo
+                            val updatedCustomer = it.data?.data?.customerInfo
+                            Log.i("ExpressSavedCard", "Saved address response: cards=${updatedCustomer?.tokens?.size ?: 0}, tokensPresent=${updatedCustomer?.tokens != null}")
+                            ExpressSDKObject.updateCustomerInfoPreservingSavedCards(updatedCustomer)
                             findNavController().navigate(
                                 R.id.action_savedAddressFragment_to_paymentModeFragment
                             )

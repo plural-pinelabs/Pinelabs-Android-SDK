@@ -70,10 +70,9 @@
             <TextView
                 android:id="@+id/saved_cards_title"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="32dp"
                 android:layout_marginBottom="16dp"
-                android:layout_weight="700"
                 android:fontFamily="sans-serif"
                 android:letterSpacing="0.12"
                 android:text="@string/saved_cards"

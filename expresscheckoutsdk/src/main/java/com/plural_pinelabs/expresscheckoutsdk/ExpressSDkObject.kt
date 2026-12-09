@@ -2,6 +2,7 @@ package com.plural_pinelabs.expresscheckoutsdk
 
 import android.content.Context
 import com.plural_pinelabs.expresscheckoutsdk.data.model.Address
+import com.plural_pinelabs.expresscheckoutsdk.data.model.CustomerInfo
 import com.plural_pinelabs.expresscheckoutsdk.data.model.EMIPaymentModeData
 import com.plural_pinelabs.expresscheckoutsdk.data.model.FetchResponseDTO
 import com.plural_pinelabs.expresscheckoutsdk.data.model.OfferDetail
@@ -47,6 +48,22 @@ internal data class CurrencyMapping(
     val symbol: String,
     val transformationRatio: Int
 )
+
+internal fun mergeCustomerInfoPreservingSavedCards(previous: CustomerInfo?, updated: CustomerInfo?): CustomerInfo? {
+    if (updated == null) return previous
+    return updated.copy(
+        tokens = updated.tokens ?: previous?.tokens,
+        totalTokens = updated.totalTokens ?: previous?.totalTokens,
+        customerId = updated.customerId ?: previous?.customerId,
+        customer_id = updated.customer_id ?: previous?.customer_id,
+        mobileNo = updated.mobileNo ?: previous?.mobileNo,
+        mobileNumber = updated.mobileNumber ?: previous?.mobileNumber,
+        mobile_number = updated.mobile_number ?: previous?.mobile_number,
+        emailId = updated.emailId ?: previous?.emailId,
+        email_id = updated.email_id ?: previous?.email_id,
+        lastUsedPaymode = updated.lastUsedPaymode ?: previous?.lastUsedPaymode,
+    )
+}
 
 internal object ExpressSDKObject {
     private val sdkObjectRef = AtomicReference<SDKObject?>()
@@ -95,6 +112,11 @@ internal object ExpressSDKObject {
 
     fun getFetchData(): FetchResponseDTO? {
         return getSDKObject()?.fetchResponseDTO
+    }
+
+    fun updateCustomerInfoPreservingSavedCards(updated: CustomerInfo?) {
+        val fetchData = getFetchData() ?: return
+        fetchData.customerInfo = mergeCustomerInfoPreservingSavedCards(fetchData.customerInfo, updated)
     }
 
     fun getAmount(): Int {

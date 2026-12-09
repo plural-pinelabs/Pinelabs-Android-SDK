@@ -7,7 +7,7 @@ Android SDK for integrating Pine Labs Express Checkout.
 - Repository: JitPack
 - Group: `com.github.plural-pinelabs`
 - Artifact: `Pinelabs-Android-SDK`
-- Version: `1.5.8`
+- Version: `1.5.9`
 - Minimum Android SDK: 26
 
 Add JitPack to the merchant application's repositories:
@@ -27,9 +27,14 @@ Add the SDK dependency:
 
 ```kotlin
 dependencies {
-    implementation("com.github.plural-pinelabs:Pinelabs-Android-SDK:1.5.5")
+    implementation("com.github.plural-pinelabs:Pinelabs-Android-SDK:1.5.9")
 }
 ```
+
+## Version 1.5.9
+
+- Fixed saved-card visibility and payment routing, including bank ACS and native OTP handling.
+- Added saved-card flow diagnostics.
 
 ## Version 1.5.8
 

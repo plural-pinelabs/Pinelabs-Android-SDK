@@ -2,6 +2,7 @@ package com.plural_pinelabs.expresscheckoutsdk.presentation.acs
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -99,6 +100,7 @@ internal class ACSFragment : Fragment() {
                 viewModel.transactionStatusResult.collect {
                     when (it) {
                         is BaseResult.Error -> {
+                            Log.e("ExpressSavedCard", "ACS inquiry failed: code=${it.errorCode}")
                             //Throw error and exit SDK
                             SdkLogger.log(
                                 requireContext(),
@@ -118,6 +120,7 @@ internal class ACSFragment : Fragment() {
                         is BaseResult.Success<TransactionStatusResponse> -> {
                             val transaction = it.data.data
                             val status = transaction.order_summary?.status ?: transaction.status
+                            Log.i("ExpressSavedCard", "ACS inquiry: status=$status")
                             SdkLogger.log(
                                 requireContext(),
                                 "ACS_TRANSACTION_STATUS_SUCCESS",
@@ -191,6 +194,7 @@ internal class ACSFragment : Fragment() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setUpWebView() {
+        Log.i("ExpressSavedCard", "Opening ACS: redirectHost=${Uri.parse(redirectUrl).host ?: "missing"}, paymentIdPresent=${!paymentId.isNullOrBlank()}")
         webAcs.settings.javaScriptEnabled = true
         webAcs.settings.loadWithOverviewMode = true
         webAcs.settings.useWideViewPort = true
@@ -202,10 +206,10 @@ internal class ACSFragment : Fragment() {
         webAcs.clearCache(true)
         webAcs.clearHistory()
         webAcs.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        webAcs.loadUrl(redirectUrl)
         webAcs.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                Log.i("ExpressSavedCard", "ACS page started: host=${url?.let { Uri.parse(it).host } ?: "missing"}, responseHandler=${url?.contains(BFF_RESPONSE_HANDLER_ENDPOINT, ignoreCase = true) == true}")
                 if (url?.contains(BFF_RESPONSE_HANDLER_ENDPOINT, ignoreCase = true) == true) {
                     webAcs.visibility = View.GONE
                     constrainSuccess.visibility = View.VISIBLE
@@ -219,12 +223,14 @@ internal class ACSFragment : Fragment() {
             WebAppInterface(),
             Constants.ACS_JAVA_SCRIPT_INTERFACE
         )
+        webAcs.loadUrl(redirectUrl)
     }
 
 
     inner class WebAppInterface {
         @JavascriptInterface
         fun postMessage(response: String?) {
+            Log.i("ExpressSavedCard", "ACS JavaScript completion received; starting inquiry")
             Log.d(MTAG, "ACS Interface response $response")
             webAcs.visibility = View.GONE
             constrainSuccess.visibility = View.VISIBLE

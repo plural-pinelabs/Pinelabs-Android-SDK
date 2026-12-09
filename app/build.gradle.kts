@@ -11,8 +11,8 @@ android {
         applicationId = "com.plural_pinelabs.native_express_sdk"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.5.8"
+        versionCode = 23
+        versionName = "1.5.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
