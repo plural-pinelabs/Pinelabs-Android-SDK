@@ -1,6 +1,7 @@
 package com.plural_pinelabs.expresscheckoutsdk.presentation.landing
 
 import android.content.Context
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -34,7 +35,6 @@ class SavedCardRecyclerViewAdapter(
     private lateinit var bankNameKeyList: List<String>
 
     private var selectedPosition = -1
-    private var suppressFocusListener = false
     private var selectedType = 0 // 0-> none, 1-> cvvLess, 2-> cvvRequired
 
     init {
@@ -55,6 +55,7 @@ class SavedCardRecyclerViewAdapter(
         fun setItem(item: SavedCardTokens, position: Int) {
             cardName.text = item.cardData.issuerName ?: ""
             last4Digits.text = item.cardData.last4Digit
+            cvvEditText.setText(item.cvvInput.orEmpty())
             loadBankLogo(item.cardData.issuerName, cardLogo)
             val requiresCvv = item.cardData.cvvRequired || item.cardData.international
             payButton.text = context.getString(
@@ -71,9 +72,11 @@ class SavedCardRecyclerViewAdapter(
 
             if (isSelected) {
                 payButton.visibility = View.VISIBLE
+                payButton.isEnabled = true
                 payButton.isClickable = true
             } else {
                 payButton.visibility = View.GONE
+                payButton.isEnabled = false
                 payButton.isClickable = false
             }
             cvvLessSelect.setOnCheckedChangeListener(null)
@@ -92,28 +95,26 @@ class SavedCardRecyclerViewAdapter(
                 val previousPosition = selectedPosition
                 selectedPosition = if (isChecked) position else -1
                 selectedType = if (isChecked) 1 else 0
-                notifyItemChanged(previousPosition)
-                notifyItemChanged(selectedPosition)
+                if (previousPosition >= 0) notifyItemChanged(previousPosition)
+                if (selectedPosition >= 0) notifyItemChanged(selectedPosition)
+                Log.i("ExpressSavedCard", "CVV-less card selection changed: row=$position, selected=$isChecked")
             }
 
 
-            suppressFocusListener = true
-            cvvEditText.clearFocus() // optional: to reset focus
-            suppressFocusListener = false
-
             cvvEditText.setOnClickListener {
-                itemView.post {
-                    val previousPosition = selectedPosition
-                    selectedPosition = position
-                    selectedType = 2
-                    notifyItemChanged(previousPosition)
-                    notifyItemChanged(selectedPosition)
-                }
+                val previousPosition = selectedPosition
+                selectedPosition = position
+                selectedType = 2
+                if (previousPosition >= 0 && previousPosition != position) notifyItemChanged(previousPosition)
+                parent.background = AppCompatResources.getDrawable(context, R.color.dense_background)
+                payButton.visibility = View.VISIBLE
+                payButton.isEnabled = true
+                payButton.isClickable = true
+                Log.i("ExpressSavedCard", "CVV-required card selected: row=$position")
             }
 
 
             cvvEditText.setOnFocusChangeListener { _, hasFocus ->
-                if (suppressFocusListener) return@setOnFocusChangeListener
                 if (hasFocus) {
                     errorText.visibility = View.GONE
                 } else {
@@ -130,6 +131,7 @@ class SavedCardRecyclerViewAdapter(
             }
 
             payButton.setOnClickListener {
+                Log.i("ExpressSavedCard", "Saved-card pay tapped: row=$position, cvvRequired=$requiresCvv, cvvPresent=${cvvEditText.text.isNotEmpty()}")
                 if (requiresCvv && (cvvEditText.text.isNullOrEmpty() || cvvEditText.text.toString().length < 3)) {
                     errorText.visibility = View.VISIBLE
                     return@setOnClickListener
@@ -138,6 +140,7 @@ class SavedCardRecyclerViewAdapter(
                     item.cvvInput = cvvEditText.text.toString()
                     savedCardSelectionCallback?.onItemClick(position, item)
                 } else if (cvvLessSelect.isChecked) {
+                    item.cvvInput = null
                     savedCardSelectionCallback?.onItemClick(position, item)
                 }
             }

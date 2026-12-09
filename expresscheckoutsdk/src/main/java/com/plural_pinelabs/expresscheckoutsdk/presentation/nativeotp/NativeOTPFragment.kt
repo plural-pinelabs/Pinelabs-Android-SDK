@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
@@ -79,6 +80,7 @@ class NativeOTPFragment : Fragment() {
         resendTimer = arguments?.getString("resend_after")
         otpId = arguments?.getString("otp_id")
         paymentId = ExpressSDKObject.getProcessPaymentResponse()?.payment_id ?: ""
+        Log.i("ExpressSavedCard", "Native OTP opened: paymentIdPresent=${paymentId.isNotBlank()}, otpIdPresent=${!otpId.isNullOrBlank()}")
         setUpViews(view)
         handleAutoReadOtp()
         handleBackButtonClick()
@@ -141,10 +143,12 @@ class NativeOTPFragment : Fragment() {
                         }
 
                         is BaseResult.Success -> {
+                            Log.i("ExpressSavedCard", "Native OTP submitted; starting inquiry")
                             viewModel.startPolling()
                         }
 
                         is BaseResult.Error -> {
+                            Log.e("ExpressSavedCard", "Native OTP submission failed: code=${result.errorCode}")
                             bottomSheetDialog?.dismiss()
                             findNavController().navigate(R.id.action_nativeOTPFragment_to_retryFragment)
                         }
@@ -162,6 +166,7 @@ class NativeOTPFragment : Fragment() {
 
                         is BaseResult.Success -> {
                             result.data.data.let { data ->
+                                Log.i("ExpressSavedCard", "Native OTP inquiry: status=${data.status}, retryAvailable=${data.is_retry_available}")
                                 if (data.status == PROCESSED_PENDING) {
                                     return@let
                                 }
@@ -182,6 +187,7 @@ class NativeOTPFragment : Fragment() {
                         }
 
                         is BaseResult.Error -> {
+                            Log.e("ExpressSavedCard", "Native OTP inquiry failed: code=${result.errorCode}; routing to ACS")
                             viewModel.stopPolling()
                             findNavController().navigate(R.id.action_nativeOTPFragment_to_ACSFragment)
                         }

@@ -2,6 +2,7 @@ package com.plural_pinelabs.expresscheckoutsdk.presentation.d2c
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.method.LinkMovementMethod
@@ -128,8 +129,9 @@ class NewAddressFormFragment : Fragment() {
 
                         is BaseResult.Success<AddressResponse?> -> {
                             bottomSheetDialog?.dismiss()
-                            ExpressSDKObject.getFetchData()?.customerInfo =
-                                it.data?.data?.customerInfo
+                            val updatedCustomer = it.data?.data?.customerInfo
+                            Log.i("ExpressSavedCard", "New address response: cards=${updatedCustomer?.tokens?.size ?: 0}, tokensPresent=${updatedCustomer?.tokens != null}")
+                            ExpressSDKObject.updateCustomerInfoPreservingSavedCards(updatedCustomer)
                             findNavController().navigate(
                                 R.id.action_newAddressFormFragment_to_paymentModeFragment
                             )

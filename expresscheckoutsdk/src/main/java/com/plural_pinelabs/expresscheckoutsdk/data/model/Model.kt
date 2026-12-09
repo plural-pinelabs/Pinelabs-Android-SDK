@@ -532,7 +532,8 @@ data class CardTokenData(
 data class CustomerData(
     val customerInfo: CustomerInfo? = null,
     val mobileNo: String?,
-    val emailId: String?
+    val emailId: String?,
+    val customerId: String? = null
 ) : Parcelable
 
 

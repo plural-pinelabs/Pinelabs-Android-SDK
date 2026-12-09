@@ -114,6 +114,7 @@ class SplashFragment : Fragment() {
                     when (result) {
                         is BaseResult.Error -> {
                             isDataFetched = true
+                            Log.e("ExpressSavedCard", "Fetch failed: code=${result.errorCode}")
                             val environment =
                                 if (ExpressSDKObject.isSandBoxMode()) "UAT" else "PRODUCTION"
                             val category = result.errorMessage ?: "UNKNOWN"
@@ -143,6 +144,7 @@ class SplashFragment : Fragment() {
 
                         is BaseResult.Success<FetchResponseDTO> -> {
                             isDataFetched = true
+                            Log.i("ExpressSavedCard", "Fetch succeeded: customerPresent=${result.data.customerInfo != null}, cards=${result.data.customerInfo?.tokens?.size ?: 0}, reportedTotal=${result.data.customerInfo?.totalTokens}, savedCardFlag=${result.data.merchantInfo?.featureFlags?.isSavedCardEnabled}")
                             // Handle success
                             result.data.let { it ->
                                 // Process the data
@@ -212,6 +214,7 @@ class SplashFragment : Fragment() {
 
     private fun handleNav() {
         if (ExpressSDKObject.isMCCTransaction()) {
+            Log.i("ExpressSavedCard", "MCC transaction routes directly to new-card screen")
             findNavController().navigate(R.id.action_splashFragment_to_cardFragment)
             return
         }
