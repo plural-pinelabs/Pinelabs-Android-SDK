@@ -241,8 +241,9 @@ class UPIViewModel(private val expressRepositoryImpl: ExpressRepositoryImpl) : V
             expectedPaymentId = paymentSession.inquiryPaymentId,
             responseOrderId = orderSummary?.order_id ?: transaction.order_id,
             responsePaymentId = transaction.payment_id,
-            orderStatus = orderSummary?.status,
-            paymentStatus = transaction.status,
+            orderStatus = orderSummary?.status ?: transaction.status,
+            paymentStatus = transaction.paymentStatus ?: transaction.status,
+            isRetryAvailable = transaction.is_retry_available,
         )
     }
 

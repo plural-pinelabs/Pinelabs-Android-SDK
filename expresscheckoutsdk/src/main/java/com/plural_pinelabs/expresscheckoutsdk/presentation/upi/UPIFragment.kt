@@ -1646,7 +1646,14 @@ class UPIFragment : Fragment() {
                                 return@collect
                             }
                             cancelTransactionProcess()
-                            safeNavigate(R.id.action_UPIFragment_to_failureFragment)
+                            viewModel.resetPaymentFlowResponse()
+                            val destination = if (flowMode.equals(BRAND_WALLET_ID, true)) {
+                                R.id.action_UPIFragment_to_failureFragment
+                            } else {
+                                // Reconcile the order before deciding whether another attempt is safe.
+                                R.id.action_UPIFragment_to_successFragment
+                            }
+                            safeNavigate(destination)
                         }
 
                         is BaseResult.Loading -> {
@@ -2074,13 +2081,15 @@ class UPIFragment : Fragment() {
                 safeNavigate(R.id.action_UPIFragment_to_successFragment)
             }
 
+            UpiInquiryOutcome.RETRY -> {
+                if (!viewModel.tryHandleTerminalResult()) return
+                logUpiTerminalStatus(resolution.status ?: "UNKNOWN")
+                cancelTransactionProcess()
+                safeNavigate(R.id.action_UPIFragment_to_retryFragment)
+            }
+
             UpiInquiryOutcome.ATTEMPT_FAILED -> {
-                if (response.data.is_retry_available) {
-                    if (!viewModel.tryHandleTerminalResult()) return
-                    logUpiTerminalStatus(resolution.status ?: "UNKNOWN")
-                    cancelTransactionProcess()
-                    safeNavigate(R.id.action_UPIFragment_to_retryFragment)
-                } else if (deadlineReached) {
+                if (deadlineReached) {
                     // The payment attempt ended, but the order has not reached an authoritative
                     // FAILED/CANCELLED state. Do not manufacture a final failure from that race.
                     navigateToPending(response)

@@ -24,6 +24,7 @@ import com.plural_pinelabs.expresscheckoutsdk.common.Utils
 import com.plural_pinelabs.expresscheckoutsdk.data.repository.ExpressRepositoryImpl
 import com.plural_pinelabs.expresscheckoutsdk.data.retrofit.RetrofitBuilder
 import com.plural_pinelabs.expresscheckoutsdk.logger.SdkLogger
+import com.plural_pinelabs.expresscheckoutsdk.presentation.LandingActivity
 import com.plural_pinelabs.expresscheckoutsdk.presentation.utils.DividerItemDecoration
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -143,6 +144,8 @@ class CancelReasonsFragment : Fragment() {
                 "Cancelling payment with reason=$selectedReasonId, otherText=$otherText"
             )
         }
+
+        if ((requireActivity() as LandingActivity).finishWithCancellationSignature()) return
 
         val appContext = requireContext().applicationContext
 

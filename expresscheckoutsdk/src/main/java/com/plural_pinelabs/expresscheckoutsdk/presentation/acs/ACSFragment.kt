@@ -23,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import com.airbnb.lottie.LottieAnimationView
 import com.plural_pinelabs.expresscheckoutsdk.ExpressSDKObject
+import com.plural_pinelabs.expresscheckoutsdk.SignatureCallbackAdapter
 import com.plural_pinelabs.expresscheckoutsdk.R
 import com.plural_pinelabs.expresscheckoutsdk.common.ACSViewModelFactory
 import com.plural_pinelabs.expresscheckoutsdk.common.BaseResult
@@ -98,6 +99,7 @@ internal class ACSFragment : Fragment() {
             repeatOnLifecycle(Lifecycle.State.STARTED)
             {
                 viewModel.transactionStatusResult.collect {
+                    if (findNavController().currentDestination?.id != R.id.ACSFragment) return@collect
                     when (it) {
                         is BaseResult.Error -> {
                             Log.e("ExpressSavedCard", "ACS inquiry failed: code=${it.errorCode}")
@@ -133,6 +135,7 @@ internal class ACSFragment : Fragment() {
                                 resolveAcsInquiryStatus(
                                     orderStatus = transaction.order_summary?.status,
                                     paymentStatus = transaction.status,
+                                    isRetryAvailable = transaction.is_retry_available,
                                 )
                             ) {
                                 AcsInquiryOutcome.KEEP_POLLING -> {
@@ -140,6 +143,9 @@ internal class ACSFragment : Fragment() {
                                 }
 
                                 AcsInquiryOutcome.SUCCESS -> {
+                                    if (ExpressSDKObject.getCallback() is SignatureCallbackAdapter) {
+                                        ExpressSDKObject.setConfirmedTransactionStatus(it.data)
+                                    }
                                     viewModel.stopPolling()
                                     findNavController().navigate(R.id.action_ACSFragment_to_successFragment)
                                 }
@@ -147,6 +153,11 @@ internal class ACSFragment : Fragment() {
                                 AcsInquiryOutcome.FAILURE -> {
                                     viewModel.stopPolling()
                                     findNavController().navigate(R.id.action_ACSFragment_to_failureFragment)
+                                }
+
+                                AcsInquiryOutcome.RETRY -> {
+                                    viewModel.stopPolling()
+                                    findNavController().navigate(R.id.action_ACSFragment_to_retryFragment)
                                 }
                             }
                         }

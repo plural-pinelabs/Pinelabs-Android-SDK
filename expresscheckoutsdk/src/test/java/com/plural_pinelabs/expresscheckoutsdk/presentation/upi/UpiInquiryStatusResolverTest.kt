@@ -23,18 +23,25 @@ class UpiInquiryStatusResolverTest {
     }
 
     @Test
-    fun `failed current attempt is retryable rather than an order failure`() {
-        val result = resolve(orderStatus = "ATTEMPTED", paymentStatus = "FAILED")
+    fun `failed current attempt opens retry when allowed`() {
+        val result = resolve(orderStatus = "ATTEMPTED", paymentStatus = "FAILED", isRetryAvailable = true)
 
-        assertEquals(UpiInquiryOutcome.ATTEMPT_FAILED, result.outcome)
+        assertEquals(UpiInquiryOutcome.RETRY, result.outcome)
         assertEquals(UpiStatusSource.PAYMENT, result.source)
     }
 
     @Test
-    fun `attempted current payment ends only that attempt`() {
+    fun `attempted current payment without retries is a failure`() {
         val result = resolve(orderStatus = "ATTEMPTED", paymentStatus = "ATTEMPTED")
 
-        assertEquals(UpiInquiryOutcome.ATTEMPT_FAILED, result.outcome)
+        assertEquals(UpiInquiryOutcome.FAILURE, result.outcome)
+    }
+
+    @Test
+    fun `pending order does not offer another attempt even when retry flag is set`() {
+        val result = resolve(orderStatus = "PENDING", paymentStatus = "FAILED", isRetryAvailable = true)
+
+        assertEquals(UpiInquiryOutcome.KEEP_POLLING, result.outcome)
     }
 
     @Test
@@ -56,10 +63,17 @@ class UpiInquiryStatusResolverTest {
 
     @Test
     fun `failed order is terminal failure even if payment says processed`() {
-        val result = resolve(orderStatus = "FAILED", paymentStatus = "PROCESSED")
+        val result = resolve(orderStatus = "FAILED", paymentStatus = "PROCESSED", isRetryAvailable = true)
 
         assertEquals(UpiInquiryOutcome.FAILURE, result.outcome)
         assertEquals(UpiStatusSource.ORDER, result.source)
+    }
+
+    @Test
+    fun `cancelled order does not open retry even when retry flag is set`() {
+        val result = resolve(orderStatus = "CANCELLED", paymentStatus = "FAILED", isRetryAvailable = true)
+
+        assertEquals(UpiInquiryOutcome.FAILURE, result.outcome)
     }
 
     @Test
@@ -71,6 +85,7 @@ class UpiInquiryStatusResolverTest {
             responsePaymentId = "payment-old",
             orderStatus = "PROCESSED",
             paymentStatus = "PROCESSED",
+            isRetryAvailable = true,
         )
 
         assertEquals(UpiInquiryOutcome.KEEP_POLLING, result.outcome)
@@ -86,6 +101,7 @@ class UpiInquiryStatusResolverTest {
             responsePaymentId = "payment-1",
             orderStatus = "PROCESSED",
             paymentStatus = "PROCESSED",
+            isRetryAvailable = true,
         )
 
         assertEquals(UpiInquiryOutcome.KEEP_POLLING, result.outcome)
@@ -101,14 +117,16 @@ class UpiInquiryStatusResolverTest {
             responsePaymentId = null,
             orderStatus = "ATTEMPTED",
             paymentStatus = "FAILED",
+            isRetryAvailable = true,
         )
 
-        assertEquals(UpiInquiryOutcome.ATTEMPT_FAILED, result.outcome)
+        assertEquals(UpiInquiryOutcome.RETRY, result.outcome)
     }
 
     private fun resolve(
         orderStatus: String?,
         paymentStatus: String?,
+        isRetryAvailable: Boolean = false,
     ): UpiInquiryResolution {
         return resolveUpiInquiryStatus(
             expectedOrderId = "order-1",
@@ -117,6 +135,7 @@ class UpiInquiryStatusResolverTest {
             responsePaymentId = "payment-1",
             orderStatus = orderStatus,
             paymentStatus = paymentStatus,
+            isRetryAvailable = isRetryAvailable,
         )
     }
 }

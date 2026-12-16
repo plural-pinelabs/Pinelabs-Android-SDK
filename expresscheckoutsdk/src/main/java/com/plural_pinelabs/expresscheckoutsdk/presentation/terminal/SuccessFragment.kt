@@ -201,23 +201,19 @@ class SuccessFragment : Fragment() {
     }
 
     private fun handleTransactionStatus(response: TransactionStatusResponse) {
-        val status = response.data.status
+        val status = response.data.order_summary?.status ?: response.data.status
         when (status) {
             PROCESSED_PENDING -> {
                 ExpressSDKObject.setCreatedAt(response.data.order_summary?.created_at)
                 findNavController().navigate(R.id.action_successFragment_to_pendingFragment)
             }
 
-            PROCESSED_CREATED -> {
-                findNavController().navigate(R.id.action_successFragment_to_retryFragment)
-            }
-
-            PROCESSED_STATUS -> {
-                updateViews(response)
+            PROCESSED_STATUS, AUTHORIZED_STATUS -> {
+                updateViews(response, includeAuthorized = status == AUTHORIZED_STATUS)
                 handleTimer()
             }
 
-            PROCESSED_ATTEMPTED -> {
+            PROCESSED_CREATED, PROCESSED_ATTEMPTED -> {
                 if (response.data.is_retry_available) {
                     findNavController().navigate(R.id.action_successFragment_to_retryFragment)
                 } else {

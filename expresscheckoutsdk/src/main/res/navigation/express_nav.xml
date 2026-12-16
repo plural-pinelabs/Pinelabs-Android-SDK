@@ -145,6 +145,11 @@
         <action
             android:id="@+id/action_ACSFragment_to_successFragment"
             app:destination="@id/successFragment" />
+        <action
+            android:id="@+id/action_ACSFragment_to_retryFragment"
+            app:destination="@id/retryFragment"
+            app:popUpTo="@id/ACSFragment"
+            app:popUpToInclusive="true" />
     </fragment>
     <fragment
         android:id="@+id/nativeOTPFragment"
@@ -249,6 +254,11 @@
         <action
             android:id="@+id/action_netBankingFragment_to_failureFragment"
             app:destination="@id/failureFragment" />
+        <action
+            android:id="@+id/action_netBankingFragment_to_retryFragment"
+            app:destination="@id/retryFragment"
+            app:popUpTo="@id/netBankingFragment"
+            app:popUpToInclusive="true" />
         <action
             android:id="@+id/action_netBankingFragment_to_successFragment"
             app:destination="@id/successFragment" />

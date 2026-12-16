@@ -3,6 +3,7 @@ package com.plural_pinelabs.expresscheckoutsdk.presentation.netbanking
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.CountDownTimer
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
@@ -38,16 +39,12 @@ import com.plural_pinelabs.expresscheckoutsdk.common.Constants.DEFAULT_BANK_CODE
 import com.plural_pinelabs.expresscheckoutsdk.common.Constants.ERROR_KEY
 import com.plural_pinelabs.expresscheckoutsdk.common.Constants.ERROR_MESSAGE_KEY
 import com.plural_pinelabs.expresscheckoutsdk.common.Constants.NET_BANKING
-import com.plural_pinelabs.expresscheckoutsdk.common.Constants.PROCESSED_ATTEMPTED
-import com.plural_pinelabs.expresscheckoutsdk.common.Constants.PROCESSED_FAILED
 import com.plural_pinelabs.expresscheckoutsdk.common.Constants.PROCESSED_PENDING
-import com.plural_pinelabs.expresscheckoutsdk.common.Constants.PROCESSED_STATUS
 import com.plural_pinelabs.expresscheckoutsdk.common.DeviceType
 import com.plural_pinelabs.expresscheckoutsdk.common.ItemClickListener
 import com.plural_pinelabs.expresscheckoutsdk.common.NetBankingViewModelFactory
 import com.plural_pinelabs.expresscheckoutsdk.common.NetworkHelper
 import com.plural_pinelabs.expresscheckoutsdk.common.PaymentModes
-import com.plural_pinelabs.expresscheckoutsdk.common.TimerManager
 import com.plural_pinelabs.expresscheckoutsdk.common.TransactionMode
 import com.plural_pinelabs.expresscheckoutsdk.common.Utils
 import com.plural_pinelabs.expresscheckoutsdk.common.safeNavigate
@@ -65,9 +62,12 @@ import com.plural_pinelabs.expresscheckoutsdk.data.model.ProcessPaymentResponse
 import com.plural_pinelabs.expresscheckoutsdk.data.model.TransactionStatusResponse
 import com.plural_pinelabs.expresscheckoutsdk.data.model.issuerDataList
 import com.plural_pinelabs.expresscheckoutsdk.presentation.LandingActivity
+import com.plural_pinelabs.expresscheckoutsdk.presentation.acs.AcsInquiryOutcome
+import com.plural_pinelabs.expresscheckoutsdk.presentation.acs.resolveAcsInquiryStatus
 import com.plural_pinelabs.expresscheckoutsdk.presentation.utils.DividerItemDecoration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 
@@ -97,6 +97,8 @@ class NetBankingFragment : Fragment() {
     private var isAnyBankApp: Boolean = false
     private var isQRPayment: Boolean = false
     private var bottomTimerSheetDialog: BottomSheetDialog? = null
+    private var paymentTimerJob: Job? = null
+    private var qrTimer: CountDownTimer? = null
     private var consumedDeepLink = false
 
 
@@ -120,8 +122,8 @@ class NetBankingFragment : Fragment() {
     }
 
     private fun observeViewModel() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.processPaymentResult.collect {
                     when (it) {
                         is BaseResult.Error -> {
@@ -140,17 +142,18 @@ class NetBankingFragment : Fragment() {
                         }
 
                         is BaseResult.Success<ProcessPaymentResponse> -> {
+                            consumedDeepLink = false
                             if (isAnyBankApp) {
                                 showProcessPaymentTimerDialog()
                                 viewModel.startPolling()
                             } else if (isQRPayment) {
-                                //do enquiry
                                 viewModel.startPolling()
                             } else {
                                 bottomSheetDialog?.dismiss()
                                 ExpressSDKObject.setProcessPaymentResponse(it.data)
                                 redirectToACS()
                             }
+                            viewModel.resetProcessPaymentResponse()
                         }
                     }
                 }
@@ -159,15 +162,15 @@ class NetBankingFragment : Fragment() {
 
         }
 
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED)
             {
                 viewModel.transactionStatusResult.collect {
                     when (it) {
                         is BaseResult.Error -> {
                             //Throw error and exit SDK
                             //TODO Pass error message and description
-                            bottomSheetDialog?.dismiss()
+                            cancelTransactionProcess()
                             safeNavigate(R.id.action_netBankingFragment_to_successFragment)
                         }
 
@@ -176,13 +179,19 @@ class NetBankingFragment : Fragment() {
                         }
 
                         is BaseResult.Success<TransactionStatusResponse> -> {
-                            bottomSheetDialog?.dismiss()
-                            val status = it.data.data.status
-                            when (status) {
-                                PROCESSED_PENDING -> {
-                                    // Do nothing, we will keep polling for the transaction status
-                                    val deepLink = it.data.data.deep_link
-                                    if (!deepLink.isNullOrEmpty() && !consumedDeepLink) {
+                            val transaction = it.data.data
+                            val orderStatus = transaction.order_summary?.status ?: transaction.status
+                            when (resolveAcsInquiryStatus(
+                                orderStatus = orderStatus,
+                                paymentStatus = transaction.paymentStatus,
+                                isRetryAvailable = transaction.is_retry_available,
+                            )) {
+                                AcsInquiryOutcome.KEEP_POLLING -> {
+                                    if (!consumedDeepLink) bottomSheetDialog?.dismiss()
+                                    val deepLink = transaction.deep_link
+                                    if (orderStatus.equals(PROCESSED_PENDING, ignoreCase = true) &&
+                                        !deepLink.isNullOrEmpty() && !consumedDeepLink
+                                    ) {
                                         consumedDeepLink = true
                                         if (isAnyBankApp) {
                                             //show intent
@@ -198,19 +207,20 @@ class NetBankingFragment : Fragment() {
 
                                 }
 
-                                PROCESSED_STATUS -> {
+                                AcsInquiryOutcome.SUCCESS -> {
                                     cancelTransactionProcess()
+                                    ExpressSDKObject.setConfirmedTransactionStatus(it.data)
                                     safeNavigate(R.id.action_netBankingFragment_to_successFragment)
                                 }
 
-                                PROCESSED_ATTEMPTED -> {
+                                AcsInquiryOutcome.RETRY -> {
                                     cancelTransactionProcess()
-                                    safeNavigate(R.id.action_netBankingFragment_to_successFragment)
+                                    safeNavigate(R.id.action_netBankingFragment_to_retryFragment)
                                 }
 
-                                PROCESSED_FAILED -> {
+                                AcsInquiryOutcome.FAILURE -> {
                                     cancelTransactionProcess()
-                                    safeNavigate(R.id.action_netBankingFragment_to_successFragment)
+                                    safeNavigate(R.id.action_netBankingFragment_to_failureFragment)
                                 }
                             }
                             viewModel.resetTransactionResponse()
@@ -222,8 +232,19 @@ class NetBankingFragment : Fragment() {
     }
 
     private fun cancelTransactionProcess() {
-        bottomSheetDialog?.dismiss()
         viewModel.stopPolling()
+        viewModel.stopCountDownTimer()
+        paymentTimerJob?.cancel()
+        paymentTimerJob = null
+        qrTimer?.cancel()
+        qrTimer = null
+        bottomSheetDialog?.dismiss()
+        bottomTimerSheetDialog?.dismiss()
+    }
+
+    override fun onDestroyView() {
+        cancelTransactionProcess()
+        super.onDestroyView()
     }
 
     private fun redirectToACS(
@@ -581,22 +602,20 @@ class NetBankingFragment : Fragment() {
     }
 
     private fun startQRTimer(timerText: TextView) {
-        val resendTimer = TimerManager
-        resendTimer.startTimer(10000) // 10 seconds for demo, adjust as needed
-        resendTimer.timeLeft.observe(viewLifecycleOwner) { timeLeft ->
-            if (timeLeft > 0) {
-
+        qrTimer?.cancel()
+        qrTimer = object : CountDownTimer(300_000, 1_000) {
+            override fun onTick(millisUntilFinished: Long) {
                 timerText.text = getString(
-                    R.string.complete_the_payment_within, Utils.formatTimeInMinutes(
-                        requireContext(),
-                        timeLeft
-                    )
+                    R.string.complete_the_payment_within,
+                    Utils.formatTimeInMinutes(requireContext(), millisUntilFinished)
                 )
+            }
 
-            } else {
+            override fun onFinish() {
+                cancelTransactionProcess()
                 safeNavigate(R.id.action_netBankingFragment_to_successFragment)
             }
-        }
+        }.start()
     }
 
     private fun showProcessPaymentTimerDialog() {
@@ -608,14 +627,16 @@ class NetBankingFragment : Fragment() {
         cancelPaymentTextView.text = getString(R.string.try_another_nb_app)
         val timer: TextView = view.findViewById(R.id.timerTextView)
         viewModel.startCountDownTimer()
-        lifecycleScope.launch {
+        paymentTimerJob?.cancel()
+        paymentTimerJob = viewLifecycleOwner.lifecycleScope.launch {
             viewModel.countDownTimer.collect { millisUntilFinished ->
                 if (millisUntilFinished == -1L) {
                     // do nothing false trigger
                     return@collect
                 } else if (millisUntilFinished == 0L) {
-                    //throw error timer ended
                     cancelTransactionProcess()
+                    safeNavigate(R.id.action_netBankingFragment_to_successFragment)
+                    return@collect
                 }
                 val secondsRemaining = millisUntilFinished / 1000
                 timer.text = String.format(
