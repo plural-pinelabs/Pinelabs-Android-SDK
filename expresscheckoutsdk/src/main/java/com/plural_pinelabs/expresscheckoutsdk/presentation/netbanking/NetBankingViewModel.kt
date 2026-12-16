@@ -13,6 +13,7 @@ import com.plural_pinelabs.expresscheckoutsdk.data.repository.ExpressRepositoryI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -22,6 +23,7 @@ class NetBankingViewModel(private val expressRepositoryImpl: ExpressRepositoryIm
     ViewModel() {
 
     private var pollingJob: Job? = null
+    private var paymentTimer: CountDownTimer? = null
 
     var isShowingUPIDialog = false
 
@@ -46,18 +48,17 @@ class NetBankingViewModel(private val expressRepositoryImpl: ExpressRepositoryIm
             }
         }
 
-    fun getTransactionStatus(token: String?) =
-        viewModelScope.launch(Dispatchers.IO) {
-            expressRepositoryImpl.transactionStatus(token).collect {
-                _transactionStatusResult.value = it
-            }
-        }
+    fun resetProcessPaymentResponse() {
+        _processPaymentResult.value = BaseResult.Loading(false)
+    }
 
     fun startPolling() {
         pollingJob?.cancel()
+        val token = ExpressSDKObject.getToken()
         pollingJob = viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
-                getTransactionStatus(ExpressSDKObject.getToken())
+                _transactionStatusResult.value = expressRepositoryImpl.transactionStatus(token)
+                    .first { it !is BaseResult.Loading }
                 delay(UPI_TRANSACTION_STATUS_INTERVAL)
             }
         }
@@ -73,20 +74,27 @@ class NetBankingViewModel(private val expressRepositoryImpl: ExpressRepositoryIm
     }
 
     fun startCountDownTimer() {
-        val totalTime = 600000L
-        val interval = 1000L
-        viewModelScope.launch(Dispatchers.Main) {
-            object : CountDownTimer(totalTime, interval) {
-                override fun onTick(millisUntilFinished: Long) {
-                    _countDownTimer.value = millisUntilFinished
-                }
+        stopCountDownTimer()
+        paymentTimer = object : CountDownTimer(600_000L, 1_000L) {
+            override fun onTick(millisUntilFinished: Long) {
+                _countDownTimer.value = millisUntilFinished
+            }
 
-                override fun onFinish() {
-                    _countDownTimer.value = 0L
-                    // Optionally, you can reset the process payment result here
-                }
-            }.start()
-        }
+            override fun onFinish() {
+                _countDownTimer.value = 0L
+            }
+        }.start()
+    }
+
+    fun stopCountDownTimer() {
+        paymentTimer?.cancel()
+        paymentTimer = null
+        _countDownTimer.value = -1L
+    }
+
+    override fun onCleared() {
+        stopCountDownTimer()
+        super.onCleared()
     }
 
 }

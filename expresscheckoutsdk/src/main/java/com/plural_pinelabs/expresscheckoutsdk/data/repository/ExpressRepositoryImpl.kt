@@ -1,5 +1,7 @@
 package com.plural_pinelabs.expresscheckoutsdk.data.repository
 
+import com.plural_pinelabs.expresscheckoutsdk.ExpressSDKObject
+import com.plural_pinelabs.expresscheckoutsdk.SignatureCallbackAdapter
 import com.plural_pinelabs.expresscheckoutsdk.common.BaseResult
 import com.plural_pinelabs.expresscheckoutsdk.common.NetworkHelper
 import com.plural_pinelabs.expresscheckoutsdk.common.toResultFlow
@@ -39,6 +41,7 @@ import com.plural_pinelabs.expresscheckoutsdk.data.model.WalletValidateRequest
 import com.plural_pinelabs.expresscheckoutsdk.data.model.WalletValidateResponse
 import com.plural_pinelabs.expresscheckoutsdk.data.retrofit.ApiService
 import com.plural_pinelabs.expresscheckoutsdk.domain.repository.ExpressRepository
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.Flow
 
 class ExpressRepositoryImpl(
@@ -87,6 +90,7 @@ class ExpressRepositoryImpl(
         token: String?,
         paymentData: ProcessPaymentRequest?
     ): Flow<BaseResult<ProcessPaymentResponse>> {
+        (ExpressSDKObject.getCallback() as? SignatureCallbackAdapter)?.clearInquiry()
         return toResultFlow(networkHelper = networkHelper) {
             requireCommonApiService().processPayment(token, paymentData)
         }
@@ -142,8 +146,16 @@ class ExpressRepositoryImpl(
         orderId: String?,
         paymentId: String?,
     ): Flow<BaseResult<TransactionStatusResponse>> {
+        val resultAdapter = if (token == ExpressSDKObject.getToken()) {
+            ExpressSDKObject.getCallback() as? SignatureCallbackAdapter
+        } else null
+        val inquiryGeneration = resultAdapter?.inquiryGeneration
         return toResultFlow(networkHelper = networkHelper) {
             requireCommonApiService().statusOfTransaction(token, orderId, paymentId)
+        }.onEach { result ->
+            if (result is BaseResult.Success && resultAdapter != null && inquiryGeneration != null) {
+                resultAdapter.recordInquiry(result.data.data, generation = inquiryGeneration)
+            }
         }
     }
 

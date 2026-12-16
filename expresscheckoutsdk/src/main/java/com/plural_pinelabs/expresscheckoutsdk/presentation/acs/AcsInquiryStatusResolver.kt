@@ -10,16 +10,17 @@ import com.plural_pinelabs.expresscheckoutsdk.common.Constants.PROCESSED_PENDING
 import com.plural_pinelabs.expresscheckoutsdk.common.Constants.PROCESSED_STATUS
 import java.util.Locale
 
-/** Matches web checkout's ACS inquiry terminal-state handling. */
 internal enum class AcsInquiryOutcome {
     KEEP_POLLING,
     SUCCESS,
+    RETRY,
     FAILURE,
 }
 
 internal fun resolveAcsInquiryStatus(
     orderStatus: String?,
     paymentStatus: String?,
+    isRetryAvailable: Boolean,
 ): AcsInquiryOutcome {
     val status = (orderStatus ?: paymentStatus)
         ?.trim()
@@ -27,7 +28,8 @@ internal fun resolveAcsInquiryStatus(
 
     return when (status) {
         PROCESSED_STATUS, AUTHORIZED_STATUS -> AcsInquiryOutcome.SUCCESS
-        PROCESSED_FAILED, PROCESSED_ATTEMPTED, PROCESSED_CANCELLED -> AcsInquiryOutcome.FAILURE
+        PROCESSED_ATTEMPTED -> if (isRetryAvailable) AcsInquiryOutcome.RETRY else AcsInquiryOutcome.FAILURE
+        PROCESSED_FAILED, PROCESSED_CANCELLED -> AcsInquiryOutcome.FAILURE
         PROCESSED_PENDING, PROCESSED_CREATED, PROCESSED_INITIATED, null -> AcsInquiryOutcome.KEEP_POLLING
         else -> AcsInquiryOutcome.KEEP_POLLING
     }

@@ -1,6 +1,8 @@
 package com.plural_pinelabs.expresscheckoutsdk.data.model
 
 import android.os.Parcelable
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import com.google.gson.annotations.SerializedName
 import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.RawValue
@@ -698,7 +700,16 @@ data class TransactionStatus(
     val payment_id: String?,
     val deep_link: String?,
     val order_summary: OrderSummary?
-)
+) {
+    @field:SerializedName("signature")
+    private var signatureValue: JsonElement? = null
+
+    @field:SerializedName("payment_status")
+    private var paymentStatusValue: JsonElement? = null
+
+    internal val signature: String? get() = signatureValue.stringValue()?.takeIf { it.isNotBlank() }
+    internal val paymentStatus: String? get() = paymentStatusValue.stringValue()
+}
 
 @Parcelize
 data class OrderSummary(
@@ -793,7 +804,31 @@ data class ErrorDetail(
 data class CancelTransactionResponse(
     val response_code: Int,
     val response_message: String
-)
+) {
+    @field:SerializedName("responseData")
+    private var responseData: JsonElement? = null
+
+    @field:SerializedName("data")
+    private var data: JsonElement? = null
+
+    @field:SerializedName("order_id")
+    private var orderIdValue: JsonElement? = null
+
+    @field:SerializedName("signature")
+    private var signatureValue: JsonElement? = null
+
+    internal fun signatureFor(orderId: String?): String? {
+        if (orderId.isNullOrBlank()) return null
+        val body = data as? JsonObject
+        val fields = (body?.get("responseData") as? JsonObject) ?: (responseData as? JsonObject) ?: body
+        val responseOrderId = (fields?.get("order_id") ?: orderIdValue).stringValue()
+        if (responseOrderId != null && responseOrderId != orderId) return null
+        return (fields?.get("signature") ?: signatureValue).stringValue()?.takeIf { it.isNotBlank() }
+    }
+}
+
+private fun JsonElement?.stringValue(): String? =
+    this?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
 
 data class CancelResponseData(
     val order_id: String,

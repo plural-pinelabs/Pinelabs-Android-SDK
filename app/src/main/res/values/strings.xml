@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Native_Express_Sdk</string>
+    <string name="signature_result">%1$s\nSignature: %2$s</string>
+    <string name="signature_toast">%1$s: %2$s</string>
+    <string name="signature_success">Success</string>
+    <string name="signature_failure">Failure</string>
+    <string name="signature_cancelled">Cancelled</string>
+    <string name="signature_missing">No signature received</string>
 </resources>

@@ -23,6 +23,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.navigation.findNavController
 import com.plural_pinelabs.expresscheckoutsdk.ExpressSDKObject
 import com.plural_pinelabs.expresscheckoutsdk.R
+import com.plural_pinelabs.expresscheckoutsdk.SignatureCallbackAdapter
 import com.plural_pinelabs.expresscheckoutsdk.common.BaseResult
 import com.plural_pinelabs.expresscheckoutsdk.common.CustomExceptionHandler
 import com.plural_pinelabs.expresscheckoutsdk.common.ItemClickListener
@@ -36,6 +37,11 @@ import com.plural_pinelabs.expresscheckoutsdk.data.repository.ExpressRepositoryI
 import com.plural_pinelabs.expresscheckoutsdk.data.retrofit.RetrofitBuilder
 import com.plural_pinelabs.expresscheckoutsdk.logger.SdkLogger
 import com.plural_pinelabs.expresscheckoutsdk.presentation.ordersummary.TopSheetDialogFragment
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -197,7 +203,34 @@ class LandingActivity : AppCompatActivity() {
         }
     }
 
+    internal fun finishWithCancellationSignature(): Boolean {
+        val callback = ExpressSDKObject.getCallback() as? SignatureCallbackAdapter ?: return false
+        if (ExpressSDKObject.tryClaimTerminalCallback()) {
+            val orderId = ExpressSDKObject.getFetchData()?.transactionInfo?.orderId
+            val token = ExpressSDKObject.getToken()
+            val repo = ExpressRepositoryImpl(
+                RetrofitBuilder.commonApiService,
+                NetworkHelper(applicationContext)
+            )
+            SdkLogger.log(this, "PAYMENT_CANCELLED", "Payment cancelled by user", orderId.orEmpty(), "INFO", "SDK")
+            // The request belongs to the checkout session and can complete after this activity closes.
+            val cancellationScope = CoroutineScope(Dispatchers.Main)
+            val response = cancellationScope.async {
+                if (token.isNullOrBlank()) null else {
+                    repo.cancelPayment(token, cancelPayment = false)
+                        .firstOrNull { it !is BaseResult.Loading }
+                }
+            }
+            cancellationScope.launch {
+                callback.deliverCheckoutCancellation(orderId, response)
+            }
+        }
+        finish()
+        return true
+    }
+
     fun confirmPaymentCancellation(selectedReasonId: String? = null, otherText: String = "") {
+        if (finishWithCancellationSignature()) return
         if (!selectedReasonId.isNullOrBlank() || otherText.isNotBlank()) {
             Log.i(
                 "ExpressLibrary",

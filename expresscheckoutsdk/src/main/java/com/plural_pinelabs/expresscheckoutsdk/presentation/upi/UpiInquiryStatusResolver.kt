@@ -13,6 +13,7 @@ import java.util.Locale
 internal enum class UpiInquiryOutcome {
     KEEP_POLLING,
     SUCCESS,
+    RETRY,
     ATTEMPT_FAILED,
     FAILURE,
 }
@@ -32,9 +33,8 @@ internal enum class UpiStatusSource {
 /**
  * Resolves an inquiry without allowing another order or payment attempt to end this UPI flow.
  *
- * Inquiry is requested with the active payment id, so the top-level status describes that attempt.
- * Terminal order states still win because they describe the final state of the complete order.
- * An ATTEMPTED order is not terminal: it may have retries even when the current payment failed.
+ * Terminal order states take precedence over the payment attempt. A failed attempt can only
+ * offer retry when the backend allows it and the order is no longer pending.
  */
 internal fun resolveUpiInquiryStatus(
     expectedOrderId: String?,
@@ -43,6 +43,7 @@ internal fun resolveUpiInquiryStatus(
     responsePaymentId: String?,
     orderStatus: String?,
     paymentStatus: String?,
+    isRetryAvailable: Boolean,
 ): UpiInquiryResolution {
     if (!expectedOrderId.isNullOrBlank() &&
         !expectedOrderId.equals(responseOrderId, ignoreCase = true)
@@ -81,8 +82,19 @@ internal fun resolveUpiInquiryStatus(
     }
 
     val normalizedPaymentStatus = paymentStatus.normalizedStatus()
+    val paymentOutcome = normalizedPaymentStatus.toPaymentOutcome()
+    val outcome = if (paymentOutcome == UpiInquiryOutcome.ATTEMPT_FAILED) {
+        when {
+            normalizedOrderStatus == PROCESSED_PENDING -> UpiInquiryOutcome.KEEP_POLLING
+            isRetryAvailable -> UpiInquiryOutcome.RETRY
+            normalizedOrderStatus == PROCESSED_ATTEMPTED -> UpiInquiryOutcome.FAILURE
+            else -> UpiInquiryOutcome.ATTEMPT_FAILED
+        }
+    } else {
+        paymentOutcome
+    }
     return UpiInquiryResolution(
-        outcome = normalizedPaymentStatus.toPaymentOutcome(),
+        outcome = outcome,
         status = normalizedPaymentStatus,
         source = if (normalizedPaymentStatus == null) {
             UpiStatusSource.NONE

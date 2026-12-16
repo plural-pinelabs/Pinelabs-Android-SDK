@@ -17,26 +17,31 @@ class ExpressSDKInitializer {
         sdkCallback: ExpressSDKCallback,
         runInSandBoxMode: Boolean = false
     ) {
+        val callback = if (sdkCallback is ExpressSDKCallbackWithSignature) {
+            SignatureCallbackAdapter(sdkCallback)
+        } else {
+            sdkCallback
+        }
         //TODO remove after testing
         //navigateToLandingActivity(context, sdkCallback, token, runInSandBoxMode)
         //return
         if (!NetworkHelper(context).hasInternetConnection()) {
-            sdkCallback.onError(
+            callback.onError(
                 ErrorCode.INVALID_TOKEN.code, "-1",
                 context.getString(R.string.no_internet_connection)
             )
         } else if (RootUtil.isDeviceIsRooted()) {
-            sdkCallback.onError(
+            callback.onError(
                 ErrorCode.INVALID_TOKEN.code, "-2",
                 context.getString(R.string.device_is_rooted)
             )
         } else if (token.isEmpty()) {
-            sdkCallback.onError(
+            callback.onError(
                 ErrorCode.INVALID_TOKEN.code, "-3",
                 context.getString(R.string.invalid_token)
             )
         } else {
-            navigateToLandingActivity(context, sdkCallback, token, runInSandBoxMode)
+            navigateToLandingActivity(context, callback, token, runInSandBoxMode)
         }
     }
 
