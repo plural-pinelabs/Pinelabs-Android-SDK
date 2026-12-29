@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -87,6 +88,14 @@ class SuccessFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    // Keep the user here until the existing return-to-merchant flow completes.
+                }
+            }
+        )
         setUpViews(view)
         observeViewModel()
         val confirmedStatus = ExpressSDKObject.getConfirmedTransactionStatus()
@@ -351,7 +360,7 @@ class SuccessFragment : Fragment() {
     private fun handleTimer() {
         timerJob?.cancel()
         timerJob = viewLifecycleOwner.lifecycleScope.launch {
-            var timeLeft = 10_000L
+            var timeLeft = 5_000L
 
             while (timeLeft > 0) {
                 reDirectingText.text = String.format(
